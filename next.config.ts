@@ -1,18 +1,15 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
-      { protocol: "https", hostname: "fimgs.net" },
-      { protocol: "https", hostname: "*.fimgs.net" },
-      { protocol: "https", hostname: "fragrantica.com" },
-      { protocol: "https", hostname: "*.fragrantica.com" },
-      { protocol: "https", hostname: "fhqjwuijlgrbduxjbtsl.supabase.co" },
+      { protocol: 'https', hostname: '**' },
     ],
   },
-  experimental: {
-    serverActions: {
-      bodySizeLimit: "2mb",
+  serverExternalPackages: ['@react-pdf/renderer'],
+  turbopack: {
+    resolveAlias: {
+      canvas: './empty-module.js',
     },
   },
 };
