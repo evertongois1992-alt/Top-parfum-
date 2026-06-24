@@ -5,11 +5,11 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "Pedidos - Admin" };
 
 interface PageProps {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; search?: string; date?: string }>;
 }
 
 export default async function PedidosAdmin({ searchParams }: PageProps) {
-  const { status, page: pageStr } = await searchParams;
+  const { status, page: pageStr, search, date } = await searchParams;
   const supabase = await createClient();
   const page = Math.max(1, parseInt(pageStr || "1"));
   const pageSize = 20;
@@ -21,6 +21,16 @@ export default async function PedidosAdmin({ searchParams }: PageProps) {
     .range((page - 1) * pageSize, page * pageSize - 1);
 
   if (status) query = query.eq("status", status);
+
+  if (search) {
+    query = query.or(`customer_name.ilike.%${search}%,customer_email.ilike.%${search}%`);
+  }
+
+  if (date) {
+    const start = `${date}T00:00:00`;
+    const end = `${date}T23:59:59`;
+    query = query.gte("created_at", start).lte("created_at", end);
+  }
 
   const { data: orders } = await query;
 
@@ -45,14 +55,55 @@ export default async function PedidosAdmin({ searchParams }: PageProps) {
 
   const allStatuses = ["pending", "paid", "processing", "shipped", "delivered", "cancelled"];
 
+  function buildLink(overrides: Record<string, string | undefined>) {
+    const params = new URLSearchParams();
+    const merged = { status, search, date, page: "1", ...overrides };
+    for (const [k, v] of Object.entries(merged)) {
+      if (v) params.set(k, v);
+    }
+    return `/admin/pedidos?${params.toString()}`;
+  }
+
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-white mb-5">Pedidos</h1>
 
+      {/* Search + Date */}
+      <form method="GET" action="/admin/pedidos" className="flex flex-wrap gap-2 mb-5">
+        {status && <input type="hidden" name="status" value={status} />}
+        <input
+          type="text"
+          name="search"
+          defaultValue={search || ""}
+          placeholder="Buscar por nome ou e-mail..."
+          className="bg-[#111] border border-[#2a2a2a] text-gray-200 text-sm rounded-lg px-3 py-2 w-64 focus:outline-none focus:border-yellow-400 placeholder:text-gray-600"
+        />
+        <input
+          type="date"
+          name="date"
+          defaultValue={date || ""}
+          className="bg-[#111] border border-[#2a2a2a] text-gray-200 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-yellow-400"
+        />
+        <button
+          type="submit"
+          className="bg-yellow-400 text-black text-sm font-semibold px-4 py-2 rounded-lg hover:bg-yellow-300 transition-colors"
+        >
+          Buscar
+        </button>
+        {(search || date) && (
+          <Link
+            href={buildLink({ search: undefined, date: undefined })}
+            className="border border-[#2a2a2a] text-gray-400 text-sm px-4 py-2 rounded-lg hover:border-yellow-400 transition-colors"
+          >
+            Limpar
+          </Link>
+        )}
+      </form>
+
       {/* Status filter */}
       <div className="flex flex-wrap gap-2 mb-5">
         <Link
-          href="/admin/pedidos"
+          href={buildLink({ status: undefined })}
           className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
             !status
               ? "bg-yellow-400 text-black border-yellow-400"
@@ -64,7 +115,7 @@ export default async function PedidosAdmin({ searchParams }: PageProps) {
         {allStatuses.map((s) => (
           <Link
             key={s}
-            href={`/admin/pedidos?status=${s}`}
+            href={buildLink({ status: s })}
             className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
               status === s
                 ? "bg-yellow-400 text-black border-yellow-400"
@@ -75,6 +126,20 @@ export default async function PedidosAdmin({ searchParams }: PageProps) {
           </Link>
         ))}
       </div>
+
+      {/* Active filters summary */}
+      {(search || date) && (
+        <p className="text-xs text-gray-500 mb-3">
+          Filtrando por:{" "}
+          {search && <span className="text-yellow-400">"{search}"</span>}
+          {search && date && " · "}
+          {date && (
+            <span className="text-yellow-400">
+              {new Date(date + "T12:00:00").toLocaleDateString("pt-BR")}
+            </span>
+          )}
+        </p>
+      )}
 
       {/* Table */}
       <div className="card-dark overflow-hidden">
@@ -135,12 +200,18 @@ export default async function PedidosAdmin({ searchParams }: PageProps) {
       {/* Pagination */}
       <div className="flex gap-2 mt-4">
         {page > 1 && (
-          <Link href={`/admin/pedidos?page=${page - 1}${status ? `&status=${status}` : ""}`} className="btn-outline-gold text-xs px-3 py-1.5">
+          <Link
+            href={buildLink({ page: String(page - 1) })}
+            className="btn-outline-gold text-xs px-3 py-1.5"
+          >
             Anterior
           </Link>
         )}
         {(orders?.length || 0) === pageSize && (
-          <Link href={`/admin/pedidos?page=${page + 1}${status ? `&status=${status}` : ""}`} className="btn-outline-gold text-xs px-3 py-1.5">
+          <Link
+            href={buildLink({ page: String(page + 1) })}
+            className="btn-outline-gold text-xs px-3 py-1.5"
+          >
             Próxima
           </Link>
         )}
